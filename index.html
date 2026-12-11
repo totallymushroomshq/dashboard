@@ -383,7 +383,7 @@ td.mn{font-family:'Syne Mono',monospace;font-size:11px;color:var(--text2)}
 </style>
 </head>
 <body>
-<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #180</div>
+<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #181</div>
 <!-- LOADING SCREEN -->
 <div id="app-loader" style="position:fixed;inset:0;background:#f5f2ec;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
   <div style="font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;color:#2c4a2e;letter-spacing:2px;margin-bottom:16px;">TOTALLY MUSHROOMS</div>
@@ -6199,20 +6199,34 @@ function _readFruitBatchFromDOM(){
   return out;
 }
 // ═════════════ MONTHLY SESSION LOG: one scan → BOTH fruiting (blocks placed, left side) AND harvest (weights, right side) ═════════════
+let _sessFrErr='', _sessHvErr='';
 async function snapSessionBatch(input){
   const file=input.files&&input.files[0]; if(!file) return;
   const mv=document.getElementById('main-views');
-  mv.innerHTML=`<div class="ph"><div class="ph-t">📅 Monthly Session Log</div><div class="ph-s">one scan, both logs</div></div><div class="card" style="padding:30px;text-align:center;color:var(--text3);line-height:1.6;">⏳ Reading the log for <b>fruiting</b> (blocks placed) and <b>harvest</b> (weights)…<br>a moment for a multi-page PDF.</div>`;
-  try{
-    const [fr,hv]=await Promise.allSettled([parseFruitBatch(file), parseHarvestBatch(file)]);
-    _fruitBatch  = (fr.status==='fulfilled' && Array.isArray(fr.value)) ? fr.value : [];
-    _harvestBatch= (hv.status==='fulfilled' && Array.isArray(hv.value)) ? hv.value : [];
-    if(!_fruitBatch.length && !_harvestBatch.length){
-      mv.innerHTML=`<div class="card" style="padding:24px;">⚠ Couldn't read any fruiting or harvest rows from that file. <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Back</button></div>`; return;
-    }
-    reviewSessionBatch();
-  }catch(e){ mv.innerHTML=`<div class="card" style="padding:24px;">⚠ ${(e&&e.message)||e}</div>`; }
-  finally{ input.value=''; }
+  const sizeMB=(file.size||0)/1048576;
+  mv.innerHTML=`<div class="ph"><div class="ph-t">📅 Monthly Session Log</div><div class="ph-s">one scan, both logs</div></div><div class="card" id="sess-prog" style="padding:30px;text-align:center;color:var(--text3);line-height:1.7;">⏳ Reading the log for <b>fruiting</b> (blocks placed)…<br><span style="font-size:12px;">${sizeMB?sizeMB.toFixed(1)+' MB PDF — ':''}a moment for a multi-page scan.</span></div>`;
+  const prog=document.getElementById('sess-prog');
+  _sessFrErr=''; _sessHvErr='';
+  // Sequential (not Promise.all): the whole PDF is uploaded twice, and two big concurrent uploads
+  // were dropping the POST after the CORS preflight on a slow connection. One at a time is reliable.
+  try{ _fruitBatch = (await parseFruitBatch(file))||[]; }
+  catch(e){ _fruitBatch=[]; _sessFrErr=(e&&e.message)||String(e); }
+  if(prog) prog.innerHTML=`⏳ Fruiting side read (<b>${_fruitBatch.length}</b> sheet${_fruitBatch.length!==1?'s':''}). Now reading the <b>harvest</b> side (weights)…`;
+  try{ _harvestBatch = (await parseHarvestBatch(file))||[]; }
+  catch(e){ _harvestBatch=[]; _sessHvErr=(e&&e.message)||String(e); }
+  input.value='';
+  if(!_fruitBatch.length && !_harvestBatch.length){
+    const err=_sessFrErr||_sessHvErr, big=sizeMB>20;
+    mv.innerHTML=`<div class="card" style="padding:24px;line-height:1.7;">
+      <div style="font-weight:600;color:var(--rust);margin-bottom:8px;">⚠ Couldn't read the monthly log</div>
+      ${err?`<div style="font-size:13px;margin-bottom:8px;">The reader reported: <code style="background:var(--paper);padding:1px 5px;border-radius:3px;">${attrEsc(err)}</code></div>`:''}
+      ${big
+        ? `<div style="font-size:13px;margin-bottom:10px;">That PDF is <b>${sizeMB.toFixed(1)} MB</b> — large uploads can drop on a slow/farm connection before they reach the reader. Try splitting it into 2–3 smaller PDFs, or use the single <b>📚 Batch</b> buttons (Fruiting / Harvest) one at a time.</div>`
+        : `<div style="font-size:13px;margin-bottom:10px;">No fruiting or harvest rows came back. If the scan is faint or a column is cut off, re-scan and try again.</div>`}
+      <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Back</button></div>`;
+    return;
+  }
+  reviewSessionBatch();
 }
 function reviewSessionBatch(){
   const mv=document.getElementById('main-views');
@@ -6224,9 +6238,9 @@ function reviewSessionBatch(){
     <div class="sh" style="margin:26px 0 10px;"><span>② Harvest — weights</span><span class="bdg bc">${nh} sheet${nh!==1?'s':''}</span></div>
     <div id="sess-harvest"></div>`;
   if(nf) reviewFruitBatch('sess-fruit', true);
-  else document.getElementById('sess-fruit').innerHTML='<div style="font-size:12px;color:var(--text3);padding:8px 0;">No blocks-placed rows read from this scan.</div>';
+  else document.getElementById('sess-fruit').innerHTML=`<div style="font-size:12px;color:var(--text3);padding:8px 0;">${_sessFrErr?('⚠ Fruiting side didn\'t read — <code>'+attrEsc(_sessFrErr)+'</code>'):'No blocks-placed rows read from this scan.'}</div>`;
   if(nh) reviewHarvestBatch('sess-harvest', true);
-  else document.getElementById('sess-harvest').innerHTML='<div style="font-size:12px;color:var(--text3);padding:8px 0;">No harvest-weight rows read from this scan.</div>';
+  else document.getElementById('sess-harvest').innerHTML=`<div style="font-size:12px;color:var(--text3);padding:8px 0;">${_sessHvErr?('⚠ Harvest side didn\'t read — <code>'+attrEsc(_sessHvErr)+'</code>'):'No harvest-weight rows read from this scan.'}</div>`;
   try{ window.scrollTo(0,0); }catch(e){}
 }
 function reviewFruitBatch(mountId, embed){
