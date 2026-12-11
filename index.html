@@ -383,7 +383,7 @@ td.mn{font-family:'Syne Mono',monospace;font-size:11px;color:var(--text2)}
 </style>
 </head>
 <body>
-<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #179</div>
+<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #180</div>
 <!-- LOADING SCREEN -->
 <div id="app-loader" style="position:fixed;inset:0;background:#f5f2ec;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
   <div style="font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;color:#2c4a2e;letter-spacing:2px;margin-bottom:16px;">TOTALLY MUSHROOMS</div>
@@ -1575,9 +1575,9 @@ function isDeviceTrusted(uid){
 }
 function trustDevice(uid){
   if(!uid) return;
-  localStorage.setItem('tm_device_'+uid, JSON.stringify({
+  try{ localStorage.setItem('tm_device_'+uid, JSON.stringify({
     trusted:true, expires:Date.now()+30*24*60*60*1000
-  }));
+  })); }catch(e){ console.warn('trustDevice: storage unavailable',e); }
   const banner=document.getElementById('new-device-banner');
   if(banner) banner.style.display='none';
   S.newDevice=false;
