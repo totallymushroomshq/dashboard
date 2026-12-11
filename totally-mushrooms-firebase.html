@@ -383,7 +383,7 @@ td.mn{font-family:'Syne Mono',monospace;font-size:11px;color:var(--text2)}
 </style>
 </head>
 <body>
-<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #181</div>
+<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #182</div>
 <!-- LOADING SCREEN -->
 <div id="app-loader" style="position:fixed;inset:0;background:#f5f2ec;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
   <div style="font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;color:#2c4a2e;letter-spacing:2px;margin-bottom:16px;">TOTALLY MUSHROOMS</div>
@@ -6215,6 +6215,16 @@ async function snapSessionBatch(input){
   try{ _harvestBatch = (await parseHarvestBatch(file))||[]; }
   catch(e){ _harvestBatch=[]; _sessHvErr=(e&&e.message)||String(e); }
   input.value='';
+  // ── Tell fruiting and harvest apart by the DATA each row carries ──
+  // The one physical sheet feeds BOTH parsers, so the fruiting parser also echoes back harvest-only
+  // lots as rows with 0 blocks (and the harvest parser echoes fruiting-only lots as 0 weight).
+  // A real FRUITING row has blocks placed (or unusable blocks); a real HARVEST row has weight.
+  // Drop the cross-over rows so harvest entries stop appearing as 0-qty fruitings to delete by hand.
+  const _fbCount=r=>parseInt(r&&(r.blocksUsed!=null?r.blocksUsed:r.blockCount))||0;
+  const _fbUnus =r=>parseInt(r&&(r.unusable!=null?r.unusable:(r.spoiled!=null?r.spoiled:r.unusableBlocks)))||0;
+  const _hvWt   =r=>parseFloat(r&&(r.harvested!=null?r.harvested:r.weight))||0;
+  _fruitBatch  =(_fruitBatch||[]).map(s=>({...s,rows:(Array.isArray(s.rows)?s.rows:[]).filter(r=>_fbCount(r)>0||_fbUnus(r)>0)})).filter(s=>s.rows.length);
+  _harvestBatch=(_harvestBatch||[]).map(s=>({...s,rows:(Array.isArray(s.rows)?s.rows:[]).filter(r=>_hvWt(r)>0)})).filter(s=>s.rows.length);
   if(!_fruitBatch.length && !_harvestBatch.length){
     const err=_sessFrErr||_sessHvErr, big=sizeMB>20;
     mv.innerHTML=`<div class="card" style="padding:24px;line-height:1.7;">
@@ -6395,7 +6405,8 @@ async function sendAllFruitReports(btn){
 }
 function fbrAddRecip(){ const inp=document.getElementById('fbr-add'); const v=(inp?.value||'').trim(); if(!v) return; const box=document.getElementById('fbr-recips'); const l=document.createElement('label'); l.style.cssText='display:flex;align-items:center;gap:8px;font-size:12px;'; l.innerHTML=`<input type="checkbox" class="fbr-r" value="${attrEsc(v)}" checked> ${v}`; box.insertBefore(l, box.lastElementChild); inp.value=''; inp.focus(); }
 function fruitBatchSendPanel(){
-  const reps=_fruitBatchReports; if(!reps.length){ rFruiting(document.getElementById('main-views')); return; }
+  const reps=_fruitBatchReports;
+  if(!reps.length){ const mv=document.getElementById('main-views'); if(mv) mv.innerHTML=`<div class="card" style="padding:22px;line-height:1.6;">Nothing to send — no fruiting sessions were logged (this scan may have been harvest-only). <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Back to Fruiting</button></div>`; return; }
   const recips=notifyRecips('fruiting');
   const master=DB.notify.enabled!==false; const ready=master&&DB.notify.templateId&&DB.emailjs.serviceId&&DB.emailjs.publicKey;
   const wasteRecips=notifyRecips('waste');
