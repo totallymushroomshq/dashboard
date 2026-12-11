@@ -383,7 +383,7 @@ td.mn{font-family:'Syne Mono',monospace;font-size:11px;color:var(--text2)}
 </style>
 </head>
 <body>
-<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #178</div>
+<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #179</div>
 <!-- LOADING SCREEN -->
 <div id="app-loader" style="position:fixed;inset:0;background:#f5f2ec;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
   <div style="font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;color:#2c4a2e;letter-spacing:2px;margin-bottom:16px;">TOTALLY MUSHROOMS</div>
@@ -4670,6 +4670,10 @@ function rFruiting(el){
       <label class="btn b-lg" style="cursor:pointer;display:inline-block;margin-left:8px;background:rgba(46,109,164,.1);color:var(--blue);border:1px solid rgba(46,109,164,.3);">📚 Batch PDF (multiple dates)
         <input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="snapFruitingBatch(this)">
       </label>
+      <label class="btn b-lg" style="cursor:pointer;display:inline-block;margin-left:8px;background:rgba(58,96,48,.12);color:var(--fern);border:1px solid rgba(58,96,48,.35);font-weight:700;">📅 Monthly Log — Fruiting + Harvest (one scan)
+        <input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="snapSessionBatch(this)">
+      </label>
+      <div style="font-size:11px;color:var(--text3);margin-top:6px;">📅 <b>Monthly Log</b> reads the whole sheet once and splits it — left side (blocks placed) → Fruiting, right side (weights) → Harvest — so you only scan each page once.</div>
       <div id="fr-snap-status" style="display:none;margin-top:12px;font-size:12px;padding:9px 13px;background:var(--paper);border:1px solid var(--border);border-radius:5px;line-height:1.5;"></div>
     </div>`:''}
     ${canEdit()?`<div class="card"><div class="card-t">Log Fruiting Block</div>`:'<div style="display:none"><div>'}
@@ -5997,7 +6001,7 @@ function slipBatchSendPanel(){
 }
 
 
-function reviewHarvestBatch(){
+function reviewHarvestBatch(mountId, embed){
   const sheets=_harvestBatch;
   sheets.forEach((s,i)=>{ s.__i=i; });
   const conCodes=[...new Set((typeof CONTAINERS!=='undefined'?CONTAINERS:[]).map(c=>c.code).filter(Boolean))];
@@ -6037,18 +6041,18 @@ function reviewHarvestBatch(){
       ${g.sheets.map(sheetEditor).join('')}
     </div>`;
   }).join('');
-  const mv=document.getElementById('main-views');
+  const mv=document.getElementById(mountId||'main-views');
   mv.innerHTML=`
-    <div class="ph"><div class="ph-t">📚 Batch Harvest Review</div><div class="ph-s">${sheets.length} sheet(s) · ${groups.length} container(s) — grouped by container. This is a page, not a popup — tapping away won't lose your edits.</div></div>
+    ${embed?'':`<div class="ph"><div class="ph-t">📚 Batch Harvest Review</div><div class="ph-s">${sheets.length} sheet(s) · ${groups.length} container(s) — grouped by container. This is a page, not a popup — tapping away won't lose your edits.</div></div>`}
     <datalist id="hb-var-dl">${VARIETIES.map(v=>`<option value="${attrEsc(v)}">`).join('')}</datalist>
     <datalist id="hb-con-dl">${conCodes.map(c=>`<option value="${attrEsc(c)}">`).join('')}</datalist>
     <datalist id="hb-lot-dl">${knownLots.map(l=>`<option value="${attrEsc(l)}">`).join('')}</datalist>
     <div style="max-width:940px;">
-      <div style="font-size:12px;color:var(--text3);margin-bottom:12px;line-height:1.6;"><b>Edit anything</b> the scan read (date, container, employee, each lot &amp; weight, crew). Each dated sheet logs as its own session and gets its own dated report + labeled PDF.</div>
+      ${embed?'':`<div style="font-size:12px;color:var(--text3);margin-bottom:12px;line-height:1.6;"><b>Edit anything</b> the scan read (date, container, employee, each lot &amp; weight, crew). Each dated sheet logs as its own session and gets its own dated report + labeled PDF.</div>`}
       ${rowsHtml}
       <div class="form-acts" style="margin-top:14px;">
-        <button class="btn b-m b-lg" onclick="commitHarvestBatch(this)">Log all &amp; prepare reports</button>
-        <button class="btn b-g" onclick="cancelHarvestBatch()">Cancel</button>
+        <button class="btn b-m b-lg" onclick="commitHarvestBatch(this,${mountId?("'"+mountId+"'"):'null'})">${embed?'② Log Harvest (weights)':'Log all &amp; prepare reports'}</button>
+        ${embed?'':`<button class="btn b-g" onclick="cancelHarvestBatch()">Cancel</button>`}
       </div>
     </div>`;
   try{ window.scrollTo(0,0); }catch(e){}
@@ -6060,7 +6064,7 @@ function reviewHarvestBatch(){
   }); }catch(e){}
 }
 function cancelHarvestBatch(){ _harvestBatch=[]; rHarvest(document.getElementById('main-views')); }
-async function commitHarvestBatch(btn){
+async function commitHarvestBatch(btn, mountId){
   _harvestBatch=_readHarvestBatchFromDOM(); // capture all edits from the review form first
   const sheets=_harvestBatch; if(!sheets.length) return;
   const groups=[]; const allRows=[];
@@ -6090,8 +6094,9 @@ async function commitHarvestBatch(btn){
     prepared.push({prime,rows,crew,pageB64:s.pageB64,pageBytes:s.pageBytes,pageUrl:s.pageUrl||'',subject,recordIds:createdIds});
   }
   _harvestBatch=[]; _harvestBatchReports=prepared;
-  toast('hl-t',`✓ Logged ${prepared.length} dated session(s)`); rHarvest(document.getElementById('main-views'));
-  harvestBatchSendPanel();
+  toast('hl-t',`✓ Logged ${prepared.length} dated session(s)`);
+  if(mountId){ sessSectionDone(mountId,'harvest',prepared.length); }
+  else { rHarvest(document.getElementById('main-views')); harvestBatchSendPanel(); }
 }
 function harvestBatchSendPanel(){
   const reps=_harvestBatchReports; if(!reps.length){ closeModal(); return; }
@@ -6193,7 +6198,38 @@ function _readFruitBatchFromDOM(){
   });
   return out;
 }
-function reviewFruitBatch(){
+// ═════════════ MONTHLY SESSION LOG: one scan → BOTH fruiting (blocks placed, left side) AND harvest (weights, right side) ═════════════
+async function snapSessionBatch(input){
+  const file=input.files&&input.files[0]; if(!file) return;
+  const mv=document.getElementById('main-views');
+  mv.innerHTML=`<div class="ph"><div class="ph-t">📅 Monthly Session Log</div><div class="ph-s">one scan, both logs</div></div><div class="card" style="padding:30px;text-align:center;color:var(--text3);line-height:1.6;">⏳ Reading the log for <b>fruiting</b> (blocks placed) and <b>harvest</b> (weights)…<br>a moment for a multi-page PDF.</div>`;
+  try{
+    const [fr,hv]=await Promise.allSettled([parseFruitBatch(file), parseHarvestBatch(file)]);
+    _fruitBatch  = (fr.status==='fulfilled' && Array.isArray(fr.value)) ? fr.value : [];
+    _harvestBatch= (hv.status==='fulfilled' && Array.isArray(hv.value)) ? hv.value : [];
+    if(!_fruitBatch.length && !_harvestBatch.length){
+      mv.innerHTML=`<div class="card" style="padding:24px;">⚠ Couldn't read any fruiting or harvest rows from that file. <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Back</button></div>`; return;
+    }
+    reviewSessionBatch();
+  }catch(e){ mv.innerHTML=`<div class="card" style="padding:24px;">⚠ ${(e&&e.message)||e}</div>`; }
+  finally{ input.value=''; }
+}
+function reviewSessionBatch(){
+  const mv=document.getElementById('main-views');
+  const nf=_fruitBatch.length, nh=_harvestBatch.length;
+  mv.innerHTML=`
+    <div class="ph"><div class="ph-t">📅 Monthly Session Log — one scan, both logs</div><div class="ph-s">The app split your sheet: <b>left side</b> (blocks placed) → Fruiting · <b>right side</b> (weights) → Harvest. Review &amp; log <b>Fruiting first</b>, then <b>Harvest</b> below.</div></div>
+    <div class="sh" style="margin:6px 0 10px;"><span>① Fruiting — blocks placed</span><span class="bdg bc">${nf} sheet${nf!==1?'s':''}</span></div>
+    <div id="sess-fruit"></div>
+    <div class="sh" style="margin:26px 0 10px;"><span>② Harvest — weights</span><span class="bdg bc">${nh} sheet${nh!==1?'s':''}</span></div>
+    <div id="sess-harvest"></div>`;
+  if(nf) reviewFruitBatch('sess-fruit', true);
+  else document.getElementById('sess-fruit').innerHTML='<div style="font-size:12px;color:var(--text3);padding:8px 0;">No blocks-placed rows read from this scan.</div>';
+  if(nh) reviewHarvestBatch('sess-harvest', true);
+  else document.getElementById('sess-harvest').innerHTML='<div style="font-size:12px;color:var(--text3);padding:8px 0;">No harvest-weight rows read from this scan.</div>';
+  try{ window.scrollTo(0,0); }catch(e){}
+}
+function reviewFruitBatch(mountId, embed){
   const sheets=_fruitBatch; sheets.forEach((s,i)=>{ s.__i=i; });
   const conCodes=[...new Set((typeof CONTAINERS!=='undefined'?CONTAINERS:[]).map(c=>c.code).filter(Boolean))];
   const knownLots=[...new Set([...DB.harvests.map(h=>h.lotNumber),...DB.fruitings.map(f=>f.lotNumber),...(DB.receivings||[]).map(r=>r.lotNumber)].filter(Boolean))].sort();
@@ -6230,17 +6266,17 @@ function reviewFruitBatch(){
       ${g.sheets.map(sheetEditor).join('')}
     </div>`;
   }).join('');
-  const mv=document.getElementById('main-views');
+  const mv=document.getElementById(mountId||'main-views');
   mv.innerHTML=`
     <datalist id="fb-var-dl">${VARIETIES.map(v=>`<option value="${attrEsc(v)}">`).join('')}</datalist>
     <datalist id="fb-con-dl">${conCodes.map(c=>`<option value="${attrEsc(c)}">`).join('')}</datalist>
     <datalist id="fb-lot-dl">${knownLots.map(l=>`<option value="${attrEsc(l)}">`).join('')}</datalist>
-    <div class="ph"><div class="ph-t">📚 Batch Fruiting Review</div><div class="ph-s">${sheets.length} sheet(s) · ${groups.length} container(s) — grouped by container. A page, not a popup. Edit anything, then log all.</div></div>
+    ${embed?'':`<div class="ph"><div class="ph-t">📚 Batch Fruiting Review</div><div class="ph-s">${sheets.length} sheet(s) · ${groups.length} container(s) — grouped by container. A page, not a popup. Edit anything, then log all.</div></div>`}
     <div style="max-width:960px;">
       ${rowsHtml}
       <div class="form-acts" style="margin-top:14px;">
-        <button class="btn b-m b-lg" onclick="commitFruitBatch(this)">Log all &amp; prepare reports</button>
-        <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Cancel</button>
+        <button class="btn b-m b-lg" onclick="commitFruitBatch(this,${mountId?("'"+mountId+"'"):'null'})">${embed?'① Log Fruiting (blocks placed)':'Log all &amp; prepare reports'}</button>
+        ${embed?'':`<button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Cancel</button>`}
       </div>
     </div>`;
   try{ window.scrollTo(0,0); }catch(e){}
@@ -6251,7 +6287,17 @@ function reviewFruitBatch(){
     if(vr&&(vr.value||'').trim()) onVarietyResolve(vr);
   }); }catch(e){}
 }
-async function commitFruitBatch(btn){
+// In the combined monthly-session view, a section logs into itself (compact success + optional send) instead of taking over the whole page.
+function sessSectionDone(mountId, kind, n){
+  const el=document.getElementById(mountId); if(!el) return;
+  const sendFn = kind==='fruiting'?'fruitBatchSendPanel':'harvestBatchSendPanel';
+  el.innerHTML=`<div style="border:1px solid var(--fern);background:rgba(58,96,48,.08);border-radius:8px;padding:16px 18px;">
+    <div style="font-weight:700;color:var(--fern);font-size:15px;margin-bottom:6px;">✓ ${kind==='fruiting'?'Fruiting':'Harvest'} logged — ${n} session${n!==1?'s':''}</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:12px;">${kind==='fruiting'?'Blocks placed, inventory drawn down, waste captured.':'Harvest weights saved to records.'}</div>
+    <button class="btn b-g b-sm" onclick="${sendFn}()">✉ Review &amp; send ${kind} reports</button>
+  </div>`;
+}
+async function commitFruitBatch(btn, mountId){
   _fruitBatch=_readFruitBatchFromDOM();
   const sheets=_fruitBatch; if(!sheets.length) return;
   const groups=[]; const allRows=[];
@@ -6295,7 +6341,8 @@ async function commitFruitBatch(btn){
       wasteRows:_wasteRows, wasteTot:_wasteTot, wasteSubject:notifySubject('waste',{date:iso})});
   }
   _fruitBatch=[]; _fruitBatchReports=prepared;
-  toast('fr-t',`✓ Logged ${prepared.length} dated session(s)`); fruitBatchSendPanel();
+  toast('fr-t',`✓ Logged ${prepared.length} dated session(s)`);
+  if(mountId){ sessSectionDone(mountId,'fruiting',prepared.length); } else { fruitBatchSendPanel(); }
 }
 async function sendOneFruitReport(i,btn){
   const r=_fruitBatchReports[i]; if(!r) return false;
@@ -7591,7 +7638,10 @@ function rHarvest(el){
       <label class="btn b-lg" style="cursor:pointer;display:inline-block;margin-left:8px;background:rgba(46,109,164,.1);color:var(--blue);border:1px solid rgba(46,109,164,.3);">📚 Batch PDF (multiple dates)
         <input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="snapHarvestBatch(this)">
       </label>
-      <div style="font-size:11px;color:var(--text3);margin-top:8px;">📚 <b>Batch:</b> one PDF with several dated harvest sheets (one per page) → each date is logged separately and sent as its own dated report with its own labeled PDF.</div>
+      <label class="btn b-lg" style="cursor:pointer;display:inline-block;margin-left:8px;background:rgba(58,96,48,.12);color:var(--fern);border:1px solid rgba(58,96,48,.35);font-weight:700;">📅 Monthly Log — Fruiting + Harvest (one scan)
+        <input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="snapSessionBatch(this)">
+      </label>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;">📚 <b>Batch:</b> one PDF with several dated harvest sheets (one per page) → each date is logged separately. · 📅 <b>Monthly Log:</b> same scan feeds both Fruiting (blocks placed) and Harvest (weights) so you only capture each page once.</div>
       <div id="hl-snap-status" style="display:none;margin-top:12px;font-size:12px;padding:9px 13px;background:var(--paper);border:1px solid var(--border);border-radius:5px;line-height:1.5;"></div>
     </div>`:''}
     ${canEdit()?'<div class="card"><div class="card-t">Log a Harvest</div>':'<div style="display:none"><div>'}
