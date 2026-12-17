@@ -383,7 +383,7 @@ td.mn{font-family:'Syne Mono',monospace;font-size:11px;color:var(--text2)}
 </style>
 </head>
 <body>
-<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #182</div>
+<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #183</div>
 <!-- LOADING SCREEN -->
 <div id="app-loader" style="position:fixed;inset:0;background:#f5f2ec;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
   <div style="font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;color:#2c4a2e;letter-spacing:2px;margin-bottom:16px;">TOTALLY MUSHROOMS</div>
@@ -6001,7 +6001,7 @@ function slipBatchSendPanel(){
 }
 
 
-function reviewHarvestBatch(mountId, embed){
+function reviewHarvestBatch(mountId, embed, hideCommit){
   const sheets=_harvestBatch;
   sheets.forEach((s,i)=>{ s.__i=i; });
   const conCodes=[...new Set((typeof CONTAINERS!=='undefined'?CONTAINERS:[]).map(c=>c.code).filter(Boolean))];
@@ -6050,10 +6050,10 @@ function reviewHarvestBatch(mountId, embed){
     <div style="max-width:940px;">
       ${embed?'':`<div style="font-size:12px;color:var(--text3);margin-bottom:12px;line-height:1.6;"><b>Edit anything</b> the scan read (date, container, employee, each lot &amp; weight, crew). Each dated sheet logs as its own session and gets its own dated report + labeled PDF.</div>`}
       ${rowsHtml}
-      <div class="form-acts" style="margin-top:14px;">
+      ${hideCommit?'':`<div class="form-acts" style="margin-top:14px;">
         <button class="btn b-m b-lg" onclick="commitHarvestBatch(this,${mountId?("'"+mountId+"'"):'null'})">${embed?'② Log Harvest (weights)':'Log all &amp; prepare reports'}</button>
         ${embed?'':`<button class="btn b-g" onclick="cancelHarvestBatch()">Cancel</button>`}
-      </div>
+      </div>`}
     </div>`;
   try{ window.scrollTo(0,0); }catch(e){}
   // Resolve + color the AI-prefilled rows on load: lots → gold/green (+fill variety), varieties → canonical + gold/green.
@@ -6064,7 +6064,7 @@ function reviewHarvestBatch(mountId, embed){
   }); }catch(e){}
 }
 function cancelHarvestBatch(){ _harvestBatch=[]; rHarvest(document.getElementById('main-views')); }
-async function commitHarvestBatch(btn, mountId){
+async function commitHarvestBatch(btn, mountId, deferUI){
   _harvestBatch=_readHarvestBatchFromDOM(); // capture all edits from the review form first
   const sheets=_harvestBatch; if(!sheets.length) return;
   const groups=[]; const allRows=[];
@@ -6095,11 +6095,12 @@ async function commitHarvestBatch(btn, mountId){
   }
   _harvestBatch=[]; _harvestBatchReports=prepared;
   toast('hl-t',`✓ Logged ${prepared.length} dated session(s)`);
+  if(deferUI) return prepared;
   if(mountId){ sessSectionDone(mountId,'harvest',prepared.length); }
   else { rHarvest(document.getElementById('main-views')); harvestBatchSendPanel(); }
 }
-function harvestBatchSendPanel(){
-  const reps=_harvestBatchReports; if(!reps.length){ closeModal(); return; }
+function harvestBatchSendPanel(mountId){
+  const reps=_harvestBatchReports; if(!reps.length){ if(!mountId) closeModal(); return; }
   const recips=notifyRecips('harvest');
   const master=DB.notify.enabled!==false; const ready=master&&DB.notify.templateId&&DB.emailjs.serviceId&&DB.emailjs.publicKey;
   const repCard=(r,i)=>`
@@ -6119,9 +6120,9 @@ function harvestBatchSendPanel(){
       </div>
       ${g.items.map(({r,i})=>repCard(r,i)).join('')}
     </div>`).join('');
-  const mv=document.getElementById('main-views');
+  const mv=document.getElementById(mountId||'main-views');
   mv.innerHTML=`
-    <div class="ph"><div class="ph-t">✉ Send Dated Harvest Reports</div><div class="ph-s">${reps.length} report(s) — each date sends as its own report with its own labeled PDF. This is a page, not a popup.</div></div>
+    ${mountId?'':`<div class="ph"><div class="ph-t">✉ Send Dated Harvest Reports</div><div class="ph-s">${reps.length} report(s) — each date sends as its own report with its own labeled PDF. This is a page, not a popup.</div></div>`}
     <div style="max-width:940px;">
       ${!ready?`<div style="background:rgba(184,76,32,.09);border:1px solid rgba(184,76,32,.3);border-radius:5px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#b84c20;">${!master?'📴 Email sending is OFF (testing). Turn it on in Admin → Email.':'⚠ Notification template not set — add it in Admin → Email.'}</div>`:''}
       <div id="hb-done-banner" style="display:none;background:rgba(58,96,48,.1);border:1px solid var(--fern);border-radius:6px;padding:12px 15px;margin-bottom:14px;font-weight:600;color:var(--fern);"></div>
@@ -6130,8 +6131,8 @@ function harvestBatchSendPanel(){
       <div id="hb-recips" style="display:flex;flex-direction:column;gap:5px;margin:5px 0 12px;">${recips.map(e=>`<label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input type="checkbox" class="hb-r" value="${attrEsc(e)}" checked> ${e}</label>`).join('')}${optRecipRows('hb-r',recips)}<div style="display:flex;gap:6px;margin-top:4px;"><input class="fi" id="hb-add" placeholder="add another email…" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();hbAddRecip();}"><button class="btn b-g b-sm" onclick="hbAddRecip()">+ Add</button></div></div>
       ${repHtml}
       <div class="form-acts" style="margin-top:14px;">
-        <button class="btn b-m b-lg" id="hb-sendall" onclick="sendAllBatchReports(this)" ${ready?'':'disabled style="opacity:.5"'}>✉ Send all ${reps.length}</button>
-        <button class="btn b-g" onclick="rHarvest(document.getElementById('main-views'))">Done / close</button>
+        <button class="btn b-m b-lg" id="hb-sendall" onclick="sendAllBatchReports(this)" ${ready?'':'disabled style="opacity:.5"'}>✉ Send all ${reps.length} harvest</button>
+        ${mountId?'':`<button class="btn b-g" onclick="rHarvest(document.getElementById('main-views'))">Done / close</button>`}
       </div>
       <div class="toast" id="hb-t">✓ Sent</div>
     </div>`;
@@ -6242,18 +6243,50 @@ function reviewSessionBatch(){
   const mv=document.getElementById('main-views');
   const nf=_fruitBatch.length, nh=_harvestBatch.length;
   mv.innerHTML=`
-    <div class="ph"><div class="ph-t">📅 Monthly Session Log — one scan, both logs</div><div class="ph-s">The app split your sheet: <b>left side</b> (blocks placed) → Fruiting · <b>right side</b> (weights) → Harvest. Review &amp; log <b>Fruiting first</b>, then <b>Harvest</b> below.</div></div>
+    <div class="ph"><div class="ph-t">📅 Monthly Session Log — one scan, both logs</div><div class="ph-s">The app split your sheet: <b>left side</b> (blocks placed) → Fruiting · <b>right side</b> (weights) → Harvest. Review both below, then log &amp; send everything with one button.</div></div>
     <div class="sh" style="margin:6px 0 10px;"><span>① Fruiting — blocks placed</span><span class="bdg bc">${nf} sheet${nf!==1?'s':''}</span></div>
     <div id="sess-fruit"></div>
     <div class="sh" style="margin:26px 0 10px;"><span>② Harvest — weights</span><span class="bdg bc">${nh} sheet${nh!==1?'s':''}</span></div>
-    <div id="sess-harvest"></div>`;
-  if(nf) reviewFruitBatch('sess-fruit', true);
+    <div id="sess-harvest"></div>
+    <div id="sess-commit-bar" class="form-acts" style="margin:22px 0 8px;position:sticky;bottom:0;background:var(--bg);padding:12px 0;border-top:1px solid var(--border);">
+      <button class="btn b-m b-lg" onclick="commitSessionBatch(this)">✅ Log Fruiting + Harvest &amp; prepare reports</button>
+      <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Cancel</button>
+    </div>`;
+  if(nf) reviewFruitBatch('sess-fruit', true, true);
   else document.getElementById('sess-fruit').innerHTML=`<div style="font-size:12px;color:var(--text3);padding:8px 0;">${_sessFrErr?('⚠ Fruiting side didn\'t read — <code>'+attrEsc(_sessFrErr)+'</code>'):'No blocks-placed rows read from this scan.'}</div>`;
-  if(nh) reviewHarvestBatch('sess-harvest', true);
+  if(nh) reviewHarvestBatch('sess-harvest', true, true);
   else document.getElementById('sess-harvest').innerHTML=`<div style="font-size:12px;color:var(--text3);padding:8px 0;">${_sessHvErr?('⚠ Harvest side didn\'t read — <code>'+attrEsc(_sessHvErr)+'</code>'):'No harvest-weight rows read from this scan.'}</div>`;
   try{ window.scrollTo(0,0); }catch(e){}
 }
-function reviewFruitBatch(mountId, embed){
+// Monthly Session Log: ONE button logs fruiting AND harvest, then opens ONE combined send form.
+async function commitSessionBatch(btn){
+  if(btn){ btn.disabled=true; btn.dataset._t=btn.textContent; btn.textContent='Logging fruiting + harvest…'; }
+  _fruitBatchReports=[]; _harvestBatchReports=[];
+  let frOk=false, hvOk=false;
+  try{ if(_fruitBatch.length || document.querySelector('#sess-fruit .fb-sheet')){ await commitFruitBatch(null,'sess-fruit',true); frOk=_fruitBatchReports.length>0; } }
+  catch(e){ console.warn('session fruit commit',e); }
+  try{ if(_harvestBatch.length || document.querySelector('#sess-harvest .hb-sheet')){ await commitHarvestBatch(null,'sess-harvest',true); hvOk=_harvestBatchReports.length>0; } }
+  catch(e){ console.warn('session harvest commit',e); }
+  if(!_fruitBatchReports.length && !_harvestBatchReports.length){
+    if(btn){ btn.disabled=false; btn.textContent=btn.dataset._t||'✅ Log Fruiting + Harvest & prepare reports'; }
+    alert('Nothing was logged — no fruiting blocks or harvest weights to submit on this scan.'); return;
+  }
+  sessionSendPanel();
+}
+// Combined send form: fruiting + harvest reports on one page.
+function sessionSendPanel(){
+  const nf=_fruitBatchReports.length, nh=_harvestBatchReports.length;
+  const mv=document.getElementById('main-views'); if(!mv) return;
+  mv.innerHTML=`
+    <div class="ph"><div class="ph-t">✉ Send Monthly Reports</div><div class="ph-s">Logged ${nf?`${nf} fruiting`:''}${nf&&nh?' + ':''}${nh?`${nh} harvest`:''} session(s). Review recipients and send below — each dated sheet sends its own report + PDF.</div></div>
+    ${nf?`<div class="sh" style="margin:6px 0 10px;"><span>Fruiting reports</span><span class="bdg bc">${nf}</span></div><div id="send-fruit"></div>`:''}
+    ${nh?`<div class="sh" style="margin:22px 0 10px;"><span>Harvest reports</span><span class="bdg bc">${nh}</span></div><div id="send-harvest"></div>`:''}
+    <div class="form-acts" style="margin:22px 0 8px;"><button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Done / close</button></div>`;
+  if(nf) fruitBatchSendPanel('send-fruit');
+  if(nh) harvestBatchSendPanel('send-harvest');
+  try{ window.scrollTo(0,0); }catch(e){}
+}
+function reviewFruitBatch(mountId, embed, hideCommit){
   const sheets=_fruitBatch; sheets.forEach((s,i)=>{ s.__i=i; });
   const conCodes=[...new Set((typeof CONTAINERS!=='undefined'?CONTAINERS:[]).map(c=>c.code).filter(Boolean))];
   const knownLots=[...new Set([...DB.harvests.map(h=>h.lotNumber),...DB.fruitings.map(f=>f.lotNumber),...(DB.receivings||[]).map(r=>r.lotNumber)].filter(Boolean))].sort();
@@ -6298,10 +6331,10 @@ function reviewFruitBatch(mountId, embed){
     ${embed?'':`<div class="ph"><div class="ph-t">📚 Batch Fruiting Review</div><div class="ph-s">${sheets.length} sheet(s) · ${groups.length} container(s) — grouped by container. A page, not a popup. Edit anything, then log all.</div></div>`}
     <div style="max-width:960px;">
       ${rowsHtml}
-      <div class="form-acts" style="margin-top:14px;">
+      ${hideCommit?'':`<div class="form-acts" style="margin-top:14px;">
         <button class="btn b-m b-lg" onclick="commitFruitBatch(this,${mountId?("'"+mountId+"'"):'null'})">${embed?'① Log Fruiting (blocks placed)':'Log all &amp; prepare reports'}</button>
         ${embed?'':`<button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Cancel</button>`}
-      </div>
+      </div>`}
     </div>`;
   try{ window.scrollTo(0,0); }catch(e){}
   // Resolve + color the AI-prefilled rows on load (parsed rows never fire input): lots → gold/green (+fill variety), varieties → canonical + gold/green.
@@ -6321,7 +6354,7 @@ function sessSectionDone(mountId, kind, n){
     <button class="btn b-g b-sm" onclick="${sendFn}()">✉ Review &amp; send ${kind} reports</button>
   </div>`;
 }
-async function commitFruitBatch(btn, mountId){
+async function commitFruitBatch(btn, mountId, deferUI){
   _fruitBatch=_readFruitBatchFromDOM();
   const sheets=_fruitBatch; if(!sheets.length) return;
   const groups=[]; const allRows=[];
@@ -6366,6 +6399,7 @@ async function commitFruitBatch(btn, mountId){
   }
   _fruitBatch=[]; _fruitBatchReports=prepared;
   toast('fr-t',`✓ Logged ${prepared.length} dated session(s)`);
+  if(deferUI) return prepared;
   if(mountId){ sessSectionDone(mountId,'fruiting',prepared.length); } else { fruitBatchSendPanel(); }
 }
 async function sendOneFruitReport(i,btn){
@@ -6404,9 +6438,9 @@ async function sendAllFruitReports(btn){
   toast('fbr-t',`✓ Sent ${n}/${tot}`);
 }
 function fbrAddRecip(){ const inp=document.getElementById('fbr-add'); const v=(inp?.value||'').trim(); if(!v) return; const box=document.getElementById('fbr-recips'); const l=document.createElement('label'); l.style.cssText='display:flex;align-items:center;gap:8px;font-size:12px;'; l.innerHTML=`<input type="checkbox" class="fbr-r" value="${attrEsc(v)}" checked> ${v}`; box.insertBefore(l, box.lastElementChild); inp.value=''; inp.focus(); }
-function fruitBatchSendPanel(){
+function fruitBatchSendPanel(mountId){
   const reps=_fruitBatchReports;
-  if(!reps.length){ const mv=document.getElementById('main-views'); if(mv) mv.innerHTML=`<div class="card" style="padding:22px;line-height:1.6;">Nothing to send — no fruiting sessions were logged (this scan may have been harvest-only). <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Back to Fruiting</button></div>`; return; }
+  if(!reps.length){ const mv=document.getElementById(mountId||'main-views'); if(mv) mv.innerHTML=`<div class="card" style="padding:22px;line-height:1.6;">Nothing to send — no fruiting sessions were logged (this scan may have been harvest-only).${mountId?'':` <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Back to Fruiting</button>`}</div>`; return; }
   const recips=notifyRecips('fruiting');
   const master=DB.notify.enabled!==false; const ready=master&&DB.notify.templateId&&DB.emailjs.serviceId&&DB.emailjs.publicKey;
   const wasteRecips=notifyRecips('waste');
@@ -6433,9 +6467,9 @@ function fruitBatchSendPanel(){
       </div>
       ${g.items.map(({r,i})=>repCard(r,i)).join('')}
     </div>`).join('');
-  const mv=document.getElementById('main-views');
+  const mv=document.getElementById(mountId||'main-views');
   mv.innerHTML=`
-    <div class="ph"><div class="ph-t">✉ Send Dated Fruiting Reports</div><div class="ph-s">${reps.length} report(s) — each date sends as its own report + labeled PDF. A page, not a popup.</div></div>
+    ${mountId?'':`<div class="ph"><div class="ph-t">✉ Send Dated Fruiting Reports</div><div class="ph-s">${reps.length} report(s) — each date sends as its own report + labeled PDF. A page, not a popup.</div></div>`}
     <div style="max-width:940px;">
       ${!ready?`<div style="background:rgba(184,76,32,.09);border:1px solid rgba(184,76,32,.3);border-radius:5px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#b84c20;">${!master?'📴 Email sending is OFF (testing). Turn it on in Admin → Email.':'⚠ Notification template not set — add it in Admin → Email.'}</div>`:''}
       <div id="fb-done-banner" style="display:none;background:rgba(58,96,48,.1);border:1px solid var(--fern);border-radius:6px;padding:12px 15px;margin-bottom:14px;font-weight:600;color:var(--fern);"></div>
@@ -6443,8 +6477,8 @@ function fruitBatchSendPanel(){
       <div id="fbr-recips" style="display:flex;flex-direction:column;gap:5px;margin:5px 0 12px;">${recips.map(e=>`<label style="display:flex;align-items:center;gap:8px;font-size:12px;"><input type="checkbox" class="fbr-r" value="${attrEsc(e)}" checked> ${e}</label>`).join('')}${optRecipRows('fbr-r',recips)}<div style="display:flex;gap:6px;margin-top:4px;"><input class="fi" id="fbr-add" placeholder="add another email…" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();fbrAddRecip();}"><button class="btn b-g b-sm" onclick="fbrAddRecip()">+ Add</button></div></div>
       ${repHtml}
       <div class="form-acts" style="margin-top:14px;">
-        <button class="btn b-m b-lg" id="fbr-sendall" onclick="sendAllFruitReports(this)" ${ready?'':'disabled style="opacity:.5"'}>✉ Send all ${reps.length}</button>
-        <button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Done / close</button>
+        <button class="btn b-m b-lg" id="fbr-sendall" onclick="sendAllFruitReports(this)" ${ready?'':'disabled style="opacity:.5"'}>✉ Send all ${reps.length} fruiting</button>
+        ${mountId?'':`<button class="btn b-g" onclick="rFruiting(document.getElementById('main-views'))">Done / close</button>`}
       </div>
       <div class="toast" id="fbr-t">✓ Sent</div>
     </div>`;
