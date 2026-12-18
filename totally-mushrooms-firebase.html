@@ -383,7 +383,7 @@ td.mn{font-family:'Syne Mono',monospace;font-size:11px;color:var(--text2)}
 </style>
 </head>
 <body>
-<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #183</div>
+<div id="build-badge" style="position:fixed;bottom:3px;right:5px;z-index:99998;font-family:monospace;font-size:10px;color:rgba(90,80,60,.45);pointer-events:none;">build 2026-07-22 #184</div>
 <!-- LOADING SCREEN -->
 <div id="app-loader" style="position:fixed;inset:0;background:#f5f2ec;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;">
   <div style="font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:700;color:#2c4a2e;letter-spacing:2px;margin-bottom:16px;">TOTALLY MUSHROOMS</div>
@@ -5146,7 +5146,32 @@ async function toggleContainer(code, active){
 function _lotKey(s){ return (s==null?'':String(s)).toLowerCase().replace(/[^a-z0-9]/g,''); }
 // Clean a lot number for DISPLAY/storage on entry: trim, drop a leading #, collapse inner spaces.
 // We deliberately KEEP +, /, -, . etc. — they carry meaning on some (older) lots. Matching still unifies them via _lotKey.
-function canonLot(s){ return (s==null?'':String(s)).trim().replace(/^#+\s*/,'').replace(/\s+/g,' ').trim(); }
+// Wild Spore species code: fix the OCR garbles of the odd Shiitake code "$56$" (read as 8568/4568/456/568…),
+// and the zero-for-O Blue Oyster code. Other codes (1776/2222/4004/4204/6969/1111) pass through, uppercased.
+function _wsCanonSpecies(code){
+  const u=(code==null?'':String(code)).toUpperCase().replace(/\s/g,'');
+  if(/^(\$56\$|8568|4568|5685|456|568|\$?56\$?)$/.test(u)) return '$56$';   // Shiitake garbles → $56$
+  if(u==='Y00Y') return 'YOOY';                                             // Blue Oyster (zero → O)
+  return u;
+}
+// Normalize a Wild Spore lot to the canonical shape "WS <species> <YYMMDD>-<NN>" — fixes the $56$ garble and
+// forces spacing between WS, the species code, and the date/lot number. Non-WS (internal) lots pass through untouched.
+function canonWSFormat(s){
+  let raw=(s==null?'':String(s)).trim().replace(/^#+\s*/,'');
+  if(!raw) return raw;
+  const pm=raw.match(/^w[s5][\s\-]*/i);           // Wild Spore prefix (W5 = OCR-mangled WS)
+  if(!pm) return raw;                             // not Wild Spore — leave it
+  const body=raw.slice(pm[0].length).trim();
+  if(!body) return 'WS';
+  // species(3–5 chars) · 6-digit date · optional "-NN" sub-lot
+  let m=body.match(/^([A-Z0-9$]{3,5})[\s\-]?(\d{6})(?:[\s\-]*(\d{1,3}))?\s*$/i);
+  if(m) return `WS ${_wsCanonSpecies(m[1])} ${m[2]}${m[3]?('-'+m[3]):''}`;
+  // species only, no date (e.g. "WS1111" / "WS 1111")
+  m=body.match(/^([A-Z0-9$]{3,5})\s*$/i);
+  if(m) return `WS ${_wsCanonSpecies(m[1])}`;
+  return raw;                                      // unusual shape — don't mangle it
+}
+function canonLot(s){ const v=(s==null?'':String(s)).trim().replace(/^#+\s*/,'').replace(/\s+/g,' ').trim(); return canonWSFormat(v); }
 // Master-cook number for internal numeric lots (leading 4–6 digits): 10207, 10207A, "10207 G3" all share family "10207".
 // Returns null for Wild Spore / vendor lots (their codes repeat, so they must match EXACTLY — never by family).
 function _lotStem(s){ const k=_lotKey(s); if(!k||/^(ws|us)/.test(k)) return null; const m=k.match(/^(\d{4,6})/); return m?m[1]:null; }
@@ -5286,15 +5311,15 @@ function bestLotVariety(lot){
 // the canonical WS-<MMDDYY>-<code>. Only touches WS lots, and only when the rebuilt code round-trips to the same variety
 // (so alias codes like YOOY can't corrupt a Gold-vs-Blue lot). Internal numeric lots are never touched.
 function canonWSLot(lot, variety){
-  const raw=(lot||'').trim(); if(!raw) return raw;
-  const alnum=raw.toUpperCase().replace(/[^A-Z0-9]/g,'');
-  if(!/^W[S5]/.test(alnum)) return raw;                       // Wild Spore only (W5 = OCR-mangled WS)
+  const raw0=(lot||'').trim(); if(!raw0) return raw0;
+  if(!/^W[S5]/.test(raw0.toUpperCase().replace(/[^A-Z0-9]/g,''))) return raw0;   // Wild Spore only (W5 = OCR-mangled WS)
+  const raw=canonWSFormat(raw0);                              // fix spacing + known $56$ garbles first → "WS <sp> <date>-NN"
   const cv=(typeof canonicalVariety==='function')?canonicalVariety(variety||''):(variety||''); if(!cv) return raw;
   const vk=(typeof varietyKey==='function')?varietyKey(cv):cv.toLowerCase().replace(/[^a-z0-9]/g,'');
   const code=(typeof _TD_VAR2CODE!=='undefined')?_TD_VAR2CODE[vk]:''; if(!code) return raw;  // variety → canonical WS species code
   if((typeof _wsSpeciesFromLot==='function') && canonicalVariety(_wsSpeciesFromLot(raw))===cv) return raw; // already decodes right
-  const body=alnum.replace(/^W[S5]/,''); const dm=body.match(/\d{6}/); const date=dm?dm[0]:''; // keep the MMDDYY date if present
-  const rebuilt=date?`WS-${date}-${code}`:`WS-${code}`;
+  const m=raw.match(/^WS\s+[A-Z0-9$]+\s+(.+)$/);              // swap the species code, keep the date/sub-lot
+  const rebuilt=m?`WS ${code} ${m[1]}`:`WS ${code}`;
   if((typeof _wsSpeciesFromLot==='function') && canonicalVariety(_wsSpeciesFromLot(rebuilt))!==cv) return raw; // guard alias codes
   return rebuilt;
 }
